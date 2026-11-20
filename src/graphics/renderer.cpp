@@ -223,7 +223,8 @@ int Renderer::post_initialize() {
 
 
     init_taa_bindgroups();
-	std::vector<WGPUBindGroup> TAA_bindgroups = { temporal_AA_data.textures_bindgroup }; //, temporal_AA_data.sampler_bingroup};
+	std::vector<WGPUBindGroup> TAA_bindgroups = {
+        temporal_AA_data.textures_bindgroup, temporal_AA_data.sampler_bingroup,temporal_AA_data.options_bindgroup};
     temporal_AA_data.id = post_process_add_render_pass(temporal_AA_data.TAA_shader, TAA,TAA_bindgroups);
 
 
@@ -329,6 +330,7 @@ void Renderer::clean()
 	wgpuBindGroupRelease(post_process_a_to_gamma_bindgroup);
 	wgpuBindGroupRelease(post_process_b_to_gamma_bindgroup);
 	wgpuBindGroupRelease(temporal_AA_data.textures_bindgroup);
+	wgpuBindGroupRelease(temporal_AA_data.options_bindgroup);
     camera_uniform.destroy();
     camera_2d_uniform.destroy();
     shadow_camera_uniform.destroy();
@@ -361,10 +363,12 @@ void Renderer::clean()
 	delete light_buffer_data.texture;
 	delete BufferA.texture;
 	delete BufferB.texture;
+    
 	delete temporal_AA_data.accumulation_texture;
 	delete temporal_AA_data.accumulation_texture_view;
 	delete temporal_AA_data.prev_velocity_texture;
 	delete temporal_AA_data.prev_velocity_texture_view;
+	delete temporal_AA_data.options;
     //delete selected_mesh_aabb;
 
     // TODO: WHAT HAPPENS WITH TEXTUREVIEW
@@ -561,7 +565,9 @@ void Renderer::render()
 		float jitter_y = temporal_AA_data.samples[actual_sample_jitter].y * 2.0f - 1.0f;
 
         jitter_x = jitter_x * (1.0 / (2.0 * webgpu_context->render_width));
-		jitter_y = jitter_y * (1.0 / (2.0 * webgpu_context->render_height)); 
+		jitter_y = jitter_y * (1.0 / (2.0 * webgpu_context->render_height));
+
+
         camera_data.jitter = glm::vec2(jitter_x, jitter_y);
 
 
@@ -572,13 +578,16 @@ void Renderer::render()
         temporal_AA_data.current_sample = (temporal_AA_data.current_sample +1) % temporal_AA_data.num_samples;
 
         webgpu_context->copy_texture_to_texture(gbuffer_data.textures[1].get_texture(), temporal_AA_data.prev_velocity_texture->get_texture(), 0, 0, temporal_AA_data.prev_velocity_texture->get_size(), { 0, 0, 0 }, { 0, 0, 0 }, global_command_encoder);
-        render_camera_in_gbuffers(render_lists, screen_surface_texture_view, eye_depth_texture_view[EYE_LEFT], render_instances_data, render_camera_bind_group, true, "deferred_render_pass");
+		render_camera_in_gbuffers(render_lists, screen_surface_texture_view, eye_depth_texture_view[EYE_LEFT], render_instances_data, render_camera_bind_group, true, "deferred_render_pass");
 
         resolve_gbuffers(light_buffer_data.texture_view, eye_depth_textures[EYE_LEFT].get_texture(), eye_depth_texture_view[EYE_LEFT], render_instances_data, gbuffers_light_pass_camera_bind_group, true, "deferred_light_pass");
 
 
         //to do, copy light buffer to bufferA
 		webgpu_context->copy_texture_to_texture(light_buffer_data.texture->get_texture(), BufferA.texture->get_texture(), 0, 0, light_buffer_data.texture->get_size(), { 0, 0, 0 }, { 0, 0, 0 }, global_command_encoder);
+
+
+
 
 		post_processing_bool = true;
 
@@ -599,6 +608,9 @@ void Renderer::render()
 
 
 		render_gamma_correction(screen_surface_texture_view, "gamma correction pass");
+
+        //copy new depth to previous depth
+        webgpu_context->copy_texture_to_texture(gbuffer_data.depth_texture->get_texture(), temporal_AA_data.previous_depth_texture->get_texture(), 0, 0, gbuffer_data.depth_texture->get_size(), { 0, 0, 0 }, { 0, 0, 0 }, global_command_encoder);
 
         ImGui::Checkbox("start capture frames", &start);
 
@@ -1513,6 +1525,11 @@ void Renderer::set_samples_taa_type(int num_samples, SamplerType type, float rad
 		temporal_AA_data.samples = generate_unifrom(num_samples);
 	}
 }
+void Renderer::update_taa_options_buffer() {
+	webgpu_context->update_buffer(temporal_AA_data.options,0,&TAA_options,sizeof(TAA_options));
+
+
+}
 tPostProcess Renderer::post_process_add_compute_pass(Shader *shader, ePostProcessPositionRender position, const std::string &entry_point, int workgroups[3], std::vector<WGPUBindGroup> bindgroups) {
 	post_process_data[num_declared_post_process_passes].shader = shader;
 	std::vector<WGPUConstantEntry> constants;
@@ -1709,7 +1726,7 @@ void Renderer::init_depth_buffers()
             WGPUTextureDimension_2D,
             WGPUTextureFormat_Depth32Float,
             { webgpu_context->render_width, webgpu_context->render_height, 1 },
-            WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopyDst,
+				WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopyDst | WGPUTextureUsage_TextureBinding,
             1, msaa_count, nullptr);
 
         if (eye_depth_texture_view[i]) {
@@ -1818,8 +1835,24 @@ void Renderer::init_post_process_bindgroups() {
 void Renderer::init_taa_textures() {
 	init_accumulation_texture();
 	init_prev_velocity_buffer_texture();
+	init_prev_depth_buffer_texture();
+    
 
     temporal_AA_data.sampler = webgpu_context->create_sampler();
+	temporal_AA_data.depth_sampler = webgpu_context->create_sampler(WGPUAddressMode_ClampToEdge, WGPUAddressMode_ClampToEdge, WGPUAddressMode_ClampToEdge,
+                                            WGPUFilterMode_Linear,WGPUFilterMode_Linear, WGPUMipmapFilterMode_Linear,
+                                            1.0f, 1u, WGPUCompareFunction_Never);
+}
+
+void Renderer::init_prev_depth_buffer_texture() {
+	temporal_AA_data.previous_depth_texture = new Texture();
+	temporal_AA_data.previous_depth_texture->create(
+			WGPUTextureDimension_2D,
+			WGPUTextureFormat_Depth32Float, 
+			{ webgpu_context->gbuffer_format.width, webgpu_context->gbuffer_format.height, 1u },
+			WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst, 
+			1u, 1u, nullptr, "previous_depth");
+	temporal_AA_data.previous_depth_texture_view = temporal_AA_data.previous_depth_texture->get_view();
 }
 
 void Renderer::init_prev_velocity_buffer_texture() {
@@ -1869,14 +1902,42 @@ void Renderer::init_taa_bindgroups() {
 	uniform_prev_velocity_vectors.binding = 2;
 	uniforms.push_back(&uniform_prev_velocity_vectors);
 
+
+    Uniform uniform_actual_depth_vectors;
+	uniform_actual_depth_vectors.data = eye_depth_texture_view[0];
+	uniform_actual_depth_vectors.binding = 3;
+	uniforms.push_back(&uniform_actual_depth_vectors);
+
+    Uniform uniform_prev_depth_vectors;
+	uniform_prev_depth_vectors.data = temporal_AA_data.previous_depth_texture_view;
+	uniform_prev_depth_vectors.binding = 4;
+	uniforms.push_back(&uniform_prev_depth_vectors);
+
+    temporal_AA_data.textures_bindgroup = webgpu_context->create_bind_group(uniforms, temporal_AA_data.TAA_shader, 1);
+	uniforms.clear();
+
     Uniform sampler_uniform;
 	sampler_uniform.data = temporal_AA_data.sampler;
-	sampler_uniform.binding = 3;
+	sampler_uniform.binding = 0;
 	uniforms.push_back(&sampler_uniform);
 
 
-    temporal_AA_data.textures_bindgroup = webgpu_context->create_bind_group(uniforms, temporal_AA_data.TAA_shader, 1);
 
+    temporal_AA_data.sampler_bingroup = webgpu_context->create_bind_group(uniforms, temporal_AA_data.TAA_shader, 2);
+
+
+
+
+    int a = sizeof(TAA_options);
+    uniforms.clear();
+    Uniform options_uniform;
+	temporal_AA_data.options = webgpu_context->create_buffer(sizeof(TAA_options), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst, &TAA_options, "taa_options");
+	options_uniform.data = temporal_AA_data.options;
+    options_uniform.binding = 0;
+	options_uniform.buffer_size = sizeof(TAA_options);
+	uniforms.push_back(&options_uniform);
+
+    temporal_AA_data.options_bindgroup = webgpu_context->create_bind_group(uniforms, temporal_AA_data.TAA_shader, 3);
 
     /*
     //sampler uniform

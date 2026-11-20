@@ -39,6 +39,7 @@
 
 #include <GLFW/glfw3.h>
 
+
 #ifdef __EMSCRIPTEN__
 
 #include <emscripten.h>
@@ -757,7 +758,40 @@ void Engine::render_default_gui()
 				renderer->set_samples_taa_type(num_samples, static_cast<SamplerType>(current_type));
 
             }
-			
+            
+            bool options_has_changed = false;
+            
+            auto taa_checkbox = [&](const char *label, unsigned int mask) {
+			    bool enabled = (renderer->TAA_options.boleans & mask) != 0;
+
+			    if (ImGui::Checkbox(label, &enabled)) {
+					    options_has_changed = true;
+					    if (enabled) {
+						    renderer->TAA_options.boleans |= mask;
+					    } else {
+						    renderer->TAA_options.boleans &= ~mask;
+					    }
+				    }
+			};
+
+			taa_checkbox("TAA clipping", 1u << 0);
+			taa_checkbox("TAA clamping", 1u << 1);
+			taa_checkbox("TAA velocity rejection", 1u << 2);
+			taa_checkbox("TAA gaussian blur outside screen", 1u << 3);
+			taa_checkbox("TAA Catmull-Rom interpolation", 1u << 4);
+			taa_checkbox("TAA bilinear interpolation", 1u << 5);
+			taa_checkbox("TAA color space transform", 1u << 6);
+			taa_checkbox("TAA depth_test", 1u << 7);
+			if (options_has_changed) {
+				renderer->update_taa_options_buffer();
+            }
+			if ((renderer->TAA_options.boleans & 1u << 7) != 0) {
+				if (ImGui::SliderFloat("Depth_threashold", &renderer->TAA_options.depth_rejection_threashold, 0, 0.5)) {
+					renderer->update_taa_options_buffer();
+				}
+            }
+
+            
 
 			ImGui::Separator();
 

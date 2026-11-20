@@ -59,3 +59,13 @@ fn tonemap_khronos_pbr_neutral( color : vec3f ) -> vec3f
     let g : f32 = 1. - 1. / (desaturation * (peak - newPeak) + 1.);
     return mix(final_color, vec3f(1.0, 1.0, 1.0), g);
 }
+
+fn reinhard( color : vec3f ) -> vec3f
+{
+    return color / (color + vec3f(1.0));
+}
+
+fn reinhard_inverse( color : vec3f ) -> vec3f
+{
+    return color / (color - vec3f(1.0));
+}

@@ -16,7 +16,7 @@ Texture::~Texture() {
     }
 }
 
-void Texture::create(WGPUTextureDimension dimension, WGPUTextureFormat format, WGPUExtent3D size, WGPUTextureUsage usage, uint32_t mipmaps, uint8_t sample_count, const void* data)
+void Texture::create(WGPUTextureDimension dimension, WGPUTextureFormat format, WGPUExtent3D size, WGPUTextureUsage usage, uint32_t mipmaps, uint8_t sample_count, const void* data, const char* label)
 {
     this->dimension = dimension;
     this->format = format;
@@ -29,7 +29,7 @@ void Texture::create(WGPUTextureDimension dimension, WGPUTextureFormat format, W
         wgpuTextureDestroy(texture);
     }
 
-    texture = webgpu_context->create_texture(dimension, format, size, usage, mipmaps, sample_count);
+    texture = webgpu_context->create_texture(dimension, format, size, usage, mipmaps, sample_count, label);
 
     if (data != nullptr) {
         // For the rest of the mipmaps

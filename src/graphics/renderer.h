@@ -160,7 +160,7 @@ protected:
 		std::vector<WGPUBindGroup> bindgroups;
 
         ePostProcessPositionRender position;
-
+        
 		int compute_workgroups[3] = { 0, 0, 0 };
 
 		void add_bind_group(WGPUBindGroup bind_group) { bindgroups.push_back(bind_group); }
@@ -291,13 +291,19 @@ protected:
         Texture* prev_velocity_texture = nullptr;
 		WGPUTextureView prev_velocity_texture_view = nullptr; 
 
+        Texture *previous_depth_texture = nullptr;
+		WGPUTextureView previous_depth_texture_view = nullptr; 
 
         Shader* TAA_shader = nullptr;
 		WGPUBindGroup textures_bindgroup = nullptr;
 
+
         WGPUBindGroup sampler_bingroup = nullptr;
 		WGPUSampler sampler = nullptr;
+		WGPUSampler depth_sampler = nullptr;
 
+        WGPUBindGroup options_bindgroup = nullptr;
+		WGPUBuffer options = nullptr;
         tPostProcess id;
 
     } temporal_AA_data;
@@ -444,6 +450,7 @@ public:
 	void init_post_process_bindgroups();
 
     void init_taa_textures();
+	void init_prev_depth_buffer_texture();
 	void init_prev_velocity_buffer_texture();
     void init_accumulation_texture();
 	void init_taa_bindgroups();
@@ -564,6 +571,21 @@ public:
     int get_num_samples() { return temporal_AA_data.num_samples; }
 
 	void set_samples_taa_type(int num_samples, SamplerType type, float radius = 0.3);
+
+    void update_taa_options_buffer();
+
+    struct {
+		float depth_rejection_threashold = 0;
+		uint32_t boleans = 0;
+		/*
+        bool clipping = false;//first bit
+		bool clamping = false;//Second bit
+		bool velocity_rejection_mix = false;//third bit
+		bool gaussian_blur_outside_screen = false; // fourth bit
+		bool catmull_interpolation = false; //seventh bit
+		bool linear_interpolation = false; //eight bit
+        */
+    }TAA_options;
     //post processing API
 
 
