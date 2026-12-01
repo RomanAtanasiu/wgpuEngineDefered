@@ -251,8 +251,8 @@ fn fs_main(in: DefferedVertexOut, @builtin(front_facing) is_front_facing: bool) 
     //let prev_velocityUV = sample_with_options(prev_velocity_buffer, bilinear_sampler, in.uv).ba;// textureLoad(prev_velocity_buffer, prevPixel, 0).ba;
     let prev_velocityUV = textureLoad(prev_velocity_buffer, prevPixel, 0).ba;
 
-    let velocityLength = length(prev_velocityUV - velocityUV);
-    let velocityDisocclusion = saturate((velocityLength - 0.001) * 10.0);
+    var velocityLength = length(prev_velocityUV - velocityUV);
+    var velocityDisocclusion = saturate((velocityLength - 0.001) * 10.0);
 
 //color clamping
 
@@ -296,48 +296,26 @@ fn fs_main(in: DefferedVertexOut, @builtin(front_facing) is_front_facing: bool) 
         previousColorClampedOrClipped = vec4f(clamp(previousColor.rgb, minColor, maxColor),1.0);
         previousColorClampedOrClipped = vec4f(previousColorClampedOrClipped.rgb,luma_weight(previousColorClampedOrClipped.rgb));
     } 
-    var blend_factor = 0.0;
+    var blend_factor = 0.1;
     var blend_factor_i = 0;
     var no_disclusion_test = true;
-    if(has_flag(1u << 2u)){ //velocity rejection
-        //out.color = vec4f(accumulation, 1.0);
-        blend_factor += velocityDisocclusion;
-        blend_factor_i += 1;
-        no_disclusion_test = false;
-    }
+
 
 
     
 //depth rejection
 //since depth rejection is an heuristic we use textureLoad instead of textureSample 
 
-    //let actual_depth = textureSample(actual_depth_buffer,depth_sampler,in.uv);
-    let actual_depth = textureLoad(actual_depth_buffer, pixel, 0);
-    //let prev_depth = textureSample(prev_depth_buffer,depth_sampler,prevUV);
-    let prev_depth =  textureLoad(prev_depth_buffer, prevPixel, 0);
-    if(has_flag(1u << 7u)){ //depth rejection
-        if(abs(actual_depth-prev_depth) > options.depth_rejection_threshold){
-            blend_factor += 1.0;
-        }
-        blend_factor_i += 1;
-        no_disclusion_test = false;
-    }
-
         
     if (!historyInBounds) {
         blend_factor = 1.0;
-    } else if (no_disclusion_test) {
-        blend_factor = 0.1;
-    } else {
-        blend_factor /= f32(blend_factor_i);
-    }
+    } 
 
-    blend_factor = clamp(blend_factor, 0.0, 1.0);
-    let a_blend = blend_factor;
-    var prev_color_perceptual = reinhard(previousColorClampedOrClipped.rgb);
-    var current_color_perceptual = reinhard(color_current.rgb);
+
+
     if(has_flag(1u << 6u)){ 
-
+        var prev_color_perceptual = reinhard(previousColorClampedOrClipped.rgb);
+        var current_color_perceptual = reinhard(color_current.rgb);
 
 		// Reduce flickering
 		var lum_color = luma_weight(prev_color_perceptual);
@@ -349,10 +327,27 @@ fn fs_main(in: DefferedVertexOut, @builtin(front_facing) is_front_facing: bool) 
     }
     var accumulation = mix(vec4f(previousColorClampedOrClipped.rgb, 1.0), vec4f(color_current.rgb, 1.0), blend_factor).rgb;
     
-    if( a_blend < 0.001){
-        accumulation = vec3f(1.0,0.0,0.0);
+    out.color = vec4f(accumulation, 1.0);
+    if(has_flag(1u << 2u) && historyInBounds){ //velocity rejection
+        //out.color = vec4f(accumulation, 1.0);
+        let dv_px = (prev_velocityUV - velocityUV) * vec2f(screen_dims);
+        velocityLength = length(dv_px);   // ahora en píxeles
+        velocityDisocclusion = saturate((velocityLength - 0.5) / 10.0);
+        
+        accumulation = mix(accumulation, blur_color.rgb, velocityDisocclusion);
+    }
+
+
+    let actual_depth = textureLoad(actual_depth_buffer, pixel, 0);
+    let prev_depth =  textureLoad(prev_depth_buffer, prevPixel, 0);
+    if(has_flag(1u << 7u) && historyInBounds){ //depth rejection
+        if(abs(actual_depth-prev_depth) > options.depth_rejection_threshold){
+            accumulation = mix(accumulation, blur_color.rgb, abs(actual_depth-prev_depth)/1000.0);
+        }
+    
     }
     out.color = vec4f(accumulation, 1.0);
+  
 
 
     return out;

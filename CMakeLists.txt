@@ -31,7 +31,7 @@ if(MSVC)
 
 endif()
 
-if (WIN32 AND NOT WGPUENGINE_FORCE_DX12)
+if (WIN32)
     set(DAWN_BUILD "STATIC" CACHE STRING "Choose between SRC or STATIC to build from source (slower, better debugging) or download an static library (faster)")
 else()
     set(DAWN_BUILD "SRC")
@@ -49,7 +49,7 @@ include(FetchContent)
 # download tinyobjloader
 FetchContent_Declare(
     tinyobjloader
-    URL https://raw.githubusercontent.com/tinyobjloader/tinyobjloader/release/tiny_obj_loader.h
+    URL https://raw.githubusercontent.com/tinyobjloader/tinyobjloader/3bb554cf74428d7db13418b4aca1b9752a1d2be8/tiny_obj_loader.h
     DOWNLOAD_DIR ${WGPU_DIR_LIBS}/tinyobjloader
     DOWNLOAD_NO_EXTRACT TRUE
 )

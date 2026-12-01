@@ -1135,7 +1135,14 @@ void Renderer::render_post_processing(Pipeline *pipeline, std::vector<WGPUBindGr
 #endif
 
 	{
-		pipeline->set(render_pass);
+		if (!pipeline->set(render_pass)) {
+#ifndef NDEBUG
+			webgpu_context->pop_debug_group(render_pass);
+#endif
+			wgpuRenderPassEncoderEnd(render_pass);
+			wgpuRenderPassEncoderRelease(render_pass);
+			return;
+        }
 
 		WGPUBindGroup temporal = post_processing_bool ? post_processingAB_render : post_processingBA_render;
 
@@ -1208,7 +1215,7 @@ void Renderer::render_post_processing_compute(Pipeline *pipeline,int workgroups[
 void Renderer::render_post_processing_passes(ePostProcessPositionRender position) {
 	for (int i = 0; i < num_declared_post_process_passes; i++) {
 		int j = post_process_index[i];
-		if (post_process_data[j].activated && post_process_data[j].position == position) {
+		if (post_process_data[j].pipeline->is_loaded() && post_process_data[j].activated && post_process_data[j].position == position) {
 			if (post_process_data[j].pipeline->is_compute_pipeline()) {
 				render_post_processing_compute(post_process_data[j].pipeline, post_process_data[j].compute_workgroups, post_process_data[j].bindgroups, post_process_data[j].shader->get_path());
 			} else {
@@ -1562,7 +1569,7 @@ tPostProcess Renderer::post_process_add_render_pass(Shader *shader, ePostProcess
 
 	post_process_data[num_declared_post_process_passes].shader = shader;
 	post_process_data[num_declared_post_process_passes].pipeline = new Pipeline();
-	post_process_data[num_declared_post_process_passes].pipeline->create_render(post_process_data[num_declared_post_process_passes].shader, color_target, { .use_depth = false, .allow_msaa = false });
+	post_process_data[num_declared_post_process_passes].pipeline->create_render_async(post_process_data[num_declared_post_process_passes].shader, &color_target, 1u, { .use_depth = false, .allow_msaa = false });
 	post_process_data[num_declared_post_process_passes].activated = true;
 	post_process_data[num_declared_post_process_passes].position = position;
 	tPostProcess id = get_next_post_process_id();
@@ -1881,6 +1888,7 @@ void Renderer::init_accumulation_texture() {
 }
 
 void Renderer::init_taa_bindgroups() {
+	//temporal_AA_data.TAA_shader = RendererStorage::get_shader("data/shaders/TAA_dyn.wgsl");
 	temporal_AA_data.TAA_shader = RendererStorage::get_shader_from_source(shaders::TAA::source, shaders::TAA::path, shaders::TAA::libraries);
 
     std::vector<Uniform *> uniforms;
