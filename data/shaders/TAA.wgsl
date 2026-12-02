@@ -331,9 +331,16 @@ fn fs_main(in: DefferedVertexOut, @builtin(front_facing) is_front_facing: bool) 
     if(has_flag(1u << 2u) && historyInBounds){ //velocity rejection
         //out.color = vec4f(accumulation, 1.0);
         let dv_px = (prev_velocityUV - velocityUV) * vec2f(screen_dims);
-        velocityLength = length(dv_px);   // ahora en píxeles
-        velocityDisocclusion = saturate((velocityLength - 0.5) / 10.0);
+        velocityLength = length(dv_px);   // ahora en pixeles
+        //velocityDisocclusion = saturate((velocityLength - 0.5) / 9.0);
         
+        let pixel_velocity = velocityUV  * vec2f(screen_dims);
+        let pixel_prev_velocity = prev_velocityUV  * vec2f(screen_dims);
+        let threashold_velocity = 2.5;
+        let disocclusion = length(pixel_prev_velocity - pixel_velocity) -threashold_velocity;
+        velocityDisocclusion = saturate(disocclusion*1.0);
+
+
         accumulation = mix(accumulation, blur_color.rgb, velocityDisocclusion);
     }
 
@@ -346,7 +353,7 @@ fn fs_main(in: DefferedVertexOut, @builtin(front_facing) is_front_facing: bool) 
         }
     
     }
-    out.color = vec4f(accumulation, 1.0);
+    out.color = vec4f(vec3f(accumulation), 1.0);
   
 
 

@@ -1888,8 +1888,8 @@ void Renderer::init_accumulation_texture() {
 }
 
 void Renderer::init_taa_bindgroups() {
-	//temporal_AA_data.TAA_shader = RendererStorage::get_shader("data/shaders/TAA_dyn.wgsl");
-	temporal_AA_data.TAA_shader = RendererStorage::get_shader_from_source(shaders::TAA::source, shaders::TAA::path, shaders::TAA::libraries);
+	temporal_AA_data.TAA_shader = RendererStorage::get_shader("data/shaders/TAA_dyn.wgsl");
+	//temporal_AA_data.TAA_shader = RendererStorage::get_shader_from_source(shaders::TAA::source, shaders::TAA::path, shaders::TAA::libraries);
 
     std::vector<Uniform *> uniforms;
 	Uniform uniform_accumulation;
